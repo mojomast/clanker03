@@ -1,0 +1,35 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: agentreplay
+      POSTGRES_USER: replay
+      POSTGRES_PASSWORD: replay
+    ports: ["5432:5432"]
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init.sql
+
+  api:
+    build:
+      context: ./packages/api
+      dockerfile: Dockerfile
+    ports: ["3000:3000"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://replay:replay@postgres:5432/agentreplay
+    depends_on:
+      - postgres
+    volumes:
+      - ./packages/api:/app
+
+  web:
+    build:
+      context: ./packages/web
+      dockerfile: Dockerfile
+    ports: ["5173:5173"]
+    volumes:
+      - ./packages/web:/app
+      - /app/node_modules
+
+volumes:
+  postgres_data:

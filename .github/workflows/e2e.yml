@@ -1,0 +1,57 @@
+name: E2E Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  e2e:
+    name: E2E Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Start services
+        run: docker compose up -d postgres
+      
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+      
+      - name: Install API
+        working-directory: packages/api
+        run: pip install -e ".[dev]"
+      
+      - name: Install SDK
+        working-directory: packages/sdk-python
+        run: pip install -e ".[dev]"
+      
+      - name: Run migrations
+        working-directory: packages/api
+        run: |
+          sleep 5  # Wait for postgres
+          alembic upgrade head
+        env:
+          DATABASE_URL: postgresql+asyncpg://replay:replay@localhost:5432/agentreplay
+      
+      - name: Start API server
+        working-directory: packages/api
+        run: |
+          uvicorn agentreplay_api.main:app --host 0.0.0.0 --port 3000 &
+          sleep 3
+        env:
+          DATABASE_URL: postgresql+asyncpg://replay:replay@localhost:5432/agentreplay
+      
+      - name: Run E2E demo
+        working-directory: demo
+        run: |
+          pip install httpx
+          python run_demo.py
+      
+      - name: Cleanup
+        run: docker compose down
